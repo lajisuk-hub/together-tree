@@ -35,6 +35,11 @@ export default function TreeApp({ code }) {
   const [toast, setToast] = useState('');
   const [burst, setBurst] = useState(false);
   const [justId, setJustId] = useState(null); // 방금 건 오너먼트(반짝임)
+  const [newIds, setNewIds] = useState([]); // 다른 사람이 막 건 오너먼트(떨어지듯 반짝)
+  const [big, setBig] = useState(false); // 큰 화면 보기
+  const [qr, setQr] = useState('');
+  const knownRef = useRef(null);
+  const enterBigRef = useRef(null);
   const [sel, setSel] = useState(null);
   const [mine, setMine] = useState([]);
   const [adminPw, setAdminPw] = useState('');
@@ -52,6 +57,7 @@ export default function TreeApp({ code }) {
     const k = sp.get('k') || localStorage.getItem('tt-key-' + t) || '';
     if (sp.get('k')) localStorage.setItem('tt-key-' + t, sp.get('k'));
     setHostKey(k);
+    if (sp.get('view') === 'big') setTimeout(() => enterBigRef.current?.(), 0);
     try { setMine(JSON.parse(localStorage.getItem('tt-mine-' + t) || '[]')); } catch {}
     setName(localStorage.getItem('tt-name') || '');
     if (new URLSearchParams(location.search).get('admin') != null) {
@@ -81,7 +87,25 @@ export default function TreeApp({ code }) {
       const k = localStorage.getItem('tt-key-' + tree) || '';
       const r = await fetch(`/api/tree?t=${tree}${k ? `&k=${encodeURIComponent(k)}` : ''}`, { cache: 'no-store' });
       const j = await r.json();
-      if (r.ok) { setItems(j.items || []); setConfig(j.config); setIsHost(Boolean(j.host)); setErr(''); }
+      if (r.ok) {
+        const list = j.items || [];
+        // 새로 걸린 오너먼트 찾기 → 떨어지듯 반짝 + 알림
+        if (knownRef.current) {
+          const fresh = list.filter((x) => !knownRef.current.has(x.id));
+          if (fresh.length) {
+            const ids = fresh.map((x) => x.id);
+            setNewIds((p) => [...p, ...ids]);
+            setTimeout(() => setNewIds((p) => p.filter((x) => !ids.includes(x))), 7000);
+            const who = fresh[fresh.length - 1].name || '누군가';
+            showToast(fresh.length > 1 ? `✨ 새 오너먼트 ${fresh.length}개가 걸렸어요!` : `✨ ${who}님이 오너먼트를 걸었어요!`, 4500);
+            setBurst(true);
+            clearTimeout(load._b);
+            load._b = setTimeout(() => setBurst(false), 3500);
+          }
+        }
+        knownRef.current = new Set(list.map((x) => x.id));
+        setItems(list); setConfig(j.config); setIsHost(Boolean(j.host)); setErr('');
+      }
       else { setErr(j.error || '트리를 불러오지 못했어요.'); if (r.status === 404) setNotFound(true); }
     } catch {
       setErr('인터넷 연결을 확인해 주세요.');
@@ -92,7 +116,8 @@ export default function TreeApp({ code }) {
 
   useEffect(() => {
     load();
-    const id = setInterval(load, 12000); // 다른 사람이 건 오너먼트도 12초마다 보여 준다
+    // 다른 사람이 건 오너먼트도 4초마다 보여 준다 (다른 탭을 보고 있을 땐 쉼)
+    const id = setInterval(() => { if (!document.hidden) load(); }, 4000);
     return () => clearInterval(id);
   }, [load]);
 
@@ -148,6 +173,7 @@ export default function TreeApp({ code }) {
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || '게시하지 못했어요.');
+      knownRef.current?.add(j.item.id);
       setItems((list) => [...list.filter((x) => x.id !== j.item.id), j.item]);
       const nm = [...mine, j.item.id];
       setMine(nm);
@@ -164,6 +190,20 @@ export default function TreeApp({ code }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function enterBig() {
+    setBig(true); setSel(null);
+    try { await document.documentElement.requestFullscreen?.(); } catch {}
+    try {
+      const QR = (await import('qrcode')).default;
+      setQr(await QR.toDataURL(`${location.origin}/t/${tree}`, { margin: 1, width: 360, color: { dark: '#3b2412', light: '#fffaf0' } }));
+    } catch {}
+  }
+  enterBigRef.current = enterBig;
+  function exitBig() {
+    setBig(false);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   }
 
   function copyJoin() {
@@ -193,7 +233,19 @@ export default function TreeApp({ code }) {
   const placing = step === 'place' && draft;
 
   return (
-    <main className={burst ? 'page burst' : 'page'}>
+    <main className={`page ${burst ? 'burst' : ''} ${big ? 'big' : ''}`}>
+      {!big && (
+        <button className="big-btn" onClick={enterBig}>📺 큰 화면으로 보기</button>
+      )}
+      {big && (
+        <>
+          <button className="big-exit" onClick={exitBig}>✕ 큰 화면 끄기</button>
+          <div className="qr-box">
+            {qr && <img src={qr} alt="참여 QR" />}
+            <p>📱 휴대폰 카메라로 찍으면<br />함께 꾸밀 수 있어요</p>
+          </div>
+        </>
+      )}
       <header className="top">
         <h1>{config?.title || '함께 꾸미는 크리스마스 트리'} 🎄</h1>
         <p>{loaded ? `지금까지 ${items.length}개의 오너먼트가 걸렸어요` : '트리를 불러오는 중…'}</p>
@@ -227,13 +279,13 @@ export default function TreeApp({ code }) {
           {items.map((it) => (
             <button
               key={it.id}
-              className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''} ${justId === it.id ? 'just' : ''}`}
+              className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''} ${justId === it.id || newIds.includes(it.id) ? 'just' : ''} ${newIds.includes(it.id) ? 'drop' : ''}`}
               style={{ left: `${it.x}%`, top: `${it.y}%`, width: `${it.s}%`, '--r': `${it.r}deg` }}
               onPointerDown={(e) => { e.stopPropagation(); if (!placing) setSel(it); }}
               aria-label={`${it.name || '익명'}의 오너먼트`}
             >
               <img src={it.img} alt="" draggable={false} />
-              {justId === it.id && (
+              {(justId === it.id || newIds.includes(it.id)) && (
                 <span className="sparkles" aria-hidden>
                   {['✦', '✧', '✦', '✧', '✦', '✧'].map((c, k) => <i key={k} style={{ '--k': k }}>{c}</i>)}
                 </span>
@@ -272,7 +324,7 @@ export default function TreeApp({ code }) {
 
       {err && <div className="err">{err}</div>}
 
-      {!step && (
+      {!step && !big && (
         <button className="fab" onClick={() => { setSel(null); setStep('pick'); }}>
           🎨 오너먼트 꾸미기
         </button>

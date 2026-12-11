@@ -517,3 +517,41 @@ input[type=range] { width: 100%; accent-color: #c1121f; }
 }
 .intro-to em { display: block; font-style: normal; font-size: .78em; color: #f3d78f; }
 .card-go { transition: opacity .4s ease 1.1s !important; }
+
+/* 다른 사람이 막 건 오너먼트: 위에서 톡 떨어져서 반짝 */
+.orn.drop { animation: dropin 1s cubic-bezier(.3,1.4,.5,1) both, sway 4s ease-in-out 1s infinite; }
+@keyframes dropin {
+  0% { opacity: 0; transform: translate(-50%, -260%) rotate(calc(var(--r, 0deg) - 12deg)) scale(.6); }
+  70% { opacity: 1; transform: translate(-50%, -42%) rotate(calc(var(--r, 0deg) + 4deg)) scale(1.08); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--r, 0deg)) scale(1); }
+}
+
+/* ── 큰 화면 보기 (전자칠판·TV) ── */
+.big-btn {
+  position: fixed; left: 10px; top: 10px; z-index: 35;
+  background: rgba(255, 248, 225, .92); color: #7a1414;
+  font-family: 'Jua', sans-serif; font-size: 14px; padding: 7px 11px; border-radius: 18px;
+  box-shadow: 0 3px 10px rgba(0,0,0,.35);
+}
+.admin-badge { top: 52px; }
+.big-exit {
+  position: fixed; left: 10px; top: 10px; z-index: 40;
+  background: rgba(0,0,0,.4); color: #fff; font-size: 13px; padding: 6px 10px; border-radius: 14px; opacity: .5;
+}
+.big-exit:hover { opacity: 1; }
+.page.big { padding-bottom: 0; height: 100vh; overflow: hidden; }
+.page.big .top { padding: 8px 0 4px; }
+.page.big .top h1 { font-size: clamp(26px, 3.4vw, 46px); }
+.page.big .top p { font-size: clamp(14px, 1.4vw, 20px); }
+.page.big .stage { width: min(100%, calc((100vh - 80px) * 1122 / 1402)); max-width: none; }
+.page.big .credit, .page.big .admin-badge { display: none; }
+.page.big .toast { font-size: clamp(18px, 2vw, 30px); padding: 14px 28px; }
+.qr-box {
+  position: fixed; right: 16px; bottom: 16px; z-index: 30;
+  background: #fffaf0; color: #3b2412; border-radius: 16px; padding: 12px; text-align: center;
+  width: clamp(150px, 15vw, 230px); box-shadow: 0 0 0 4px #d4a017, 0 10px 30px rgba(0,0,0,.5);
+}
+.qr-box img { width: 100%; display: block; border-radius: 6px; }
+.qr-box p { font-family: 'Jua', sans-serif; font-size: clamp(12px, 1.1vw, 17px); margin-top: 6px; line-height: 1.35; }
+@media (max-width: 700px) { .qr-box { width: 120px; padding: 8px; } }
+@media (max-width: 520px) { .big-btn { font-size: 12px; padding: 6px 9px; } }
