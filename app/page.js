@@ -34,6 +34,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [burst, setBurst] = useState(false);
+  const [justId, setJustId] = useState(null); // 방금 건 오너먼트(반짝임)
   const [sel, setSel] = useState(null);
   const [mine, setMine] = useState([]);
   const [adminPw, setAdminPw] = useState('');
@@ -149,6 +150,8 @@ export default function Home() {
       localStorage.setItem('tt-mine-' + tree, JSON.stringify(nm));
       setDraft(null); setStep(null); setMsg(''); setOrn(null);
       setBurst(true);
+      setJustId(j.item.id);
+      setTimeout(() => setJustId(null), 9000);
       chime();
       setTimeout(() => setBurst(false), 7000);
       showToast('게시 완료! ✨ 트리에 불이 반짝반짝 켜졌어요', 5000);
@@ -215,12 +218,17 @@ export default function Home() {
           {items.map((it) => (
             <button
               key={it.id}
-              className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''}`}
+              className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''} ${justId === it.id ? 'just' : ''}`}
               style={{ left: `${it.x}%`, top: `${it.y}%`, width: `${it.s}%`, '--r': `${it.r}deg` }}
               onPointerDown={(e) => { e.stopPropagation(); if (!placing) setSel(it); }}
               aria-label={`${it.name || '익명'}의 오너먼트`}
             >
               <img src={it.img} alt="" draggable={false} />
+              {justId === it.id && (
+                <span className="sparkles" aria-hidden>
+                  {['✦', '✧', '✦', '✧', '✦', '✧'].map((c, k) => <i key={k} style={{ '--k': k }}>{c}</i>)}
+                </span>
+              )}
             </button>
           ))}
 
