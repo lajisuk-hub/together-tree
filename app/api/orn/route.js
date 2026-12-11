@@ -1,0 +1,59 @@
+import { addOrnament, removeOrnament, validTree } from '../../../lib/store';
+
+export const runtime = 'nodejs';
+export const maxDuration = 30;
+
+const num = (v, lo, hi) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.min(hi, Math.max(lo, n));
+};
+
+export async function POST(req) {
+  try {
+    const b = await req.json();
+    const t = b.t || 'main';
+    if (!validTree(t)) return Response.json({ error: '트리 주소가 올바르지 않아요.' }, { status: 400 });
+    if (typeof b.img !== 'string' || !/^data:image\/(webp|png);base64,/.test(b.img)) {
+      return Response.json({ error: '오너먼트 그림이 없어요.' }, { status: 400 });
+    }
+    if (b.img.length > 600000) return Response.json({ error: '그림이 너무 커요.' }, { status: 400 });
+    if (typeof b.token !== 'string' || b.token.length < 10) {
+      return Response.json({ error: '다시 시도해 주세요.' }, { status: 400 });
+    }
+    const data = {
+      img: b.img,
+      token: b.token,
+      type: num(b.type, 1, 50) || 1,
+      x: num(b.x, 0, 100), y: num(b.y, 0, 100),
+      s: num(b.s, 3, 30), r: num(b.r, -60, 60) || 0,
+      name: String(b.name || '').trim().slice(0, 12),
+      msg: String(b.msg || '').trim().slice(0, 50),
+    };
+    if (data.x == null || data.y == null || data.s == null) {
+      return Response.json({ error: '걸 자리가 올바르지 않아요.' }, { status: 400 });
+    }
+    const item = await addOrnament(t, data);
+    return Response.json({ item });
+  } catch (err) {
+    console.error(err);
+    return Response.json({ error: '게시 중 문제가 생겼어요: ' + err.message }, { status: 500 });
+  }
+}
+
+export async function DELETE(req) {
+  try {
+    const b = await req.json();
+    const t = b.t || 'main';
+    if (!validTree(t)) return Response.json({ error: '트리 주소가 올바르지 않아요.' }, { status: 400 });
+    const pw = process.env.ADMIN_PASSWORD || '';
+    const admin = Boolean(pw) && b.adminPw === pw;
+    if (b.adminPw && !admin) return Response.json({ error: '관리자 비밀번호가 달라요.' }, { status: 403 });
+    const r = await removeOrnament(t, String(b.id || ''), { token: b.token, admin });
+    if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
+    return Response.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    return Response.json({ error: '떼는 중 문제가 생겼어요: ' + err.message }, { status: 500 });
+  }
+}
