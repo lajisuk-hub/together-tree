@@ -1,36 +1,36 @@
 'use client';
-// 크리스마스 클래식 연주 녹음을 차례로 틀어 준다.
+// 잔잔한 크리스마스 캐럴 연주 녹음을 차례로 틀어 준다(징글벨부터).
 // 모두 위키미디어 공용(Wikimedia Commons)의 퍼블릭 도메인 / CC BY · CC BY-SA 녹음 — 화면 아래에 출처 표기.
 
 export const TRACKS = [
   {
-    src: '/music/m1.mp3',
-    title: '차이콥스키 「호두까기 인형」 중 사탕요정의 춤',
+    src: '/music/c1.mp3',
+    title: '징글벨 (잔잔한 연주)',
     credit: 'Kevin MacLeod (incompetech.com), CC BY 3.0',
-    link: 'https://commons.wikimedia.org/wiki/File:Dance_of_the_Sugar_Plum_Fairies_(ISRC_USUAN1100270).mp3',
+    link: 'https://commons.wikimedia.org/wiki/File:Jingle_Bells_(Calm)_(ISRC_USUAN1100188).mp3',
   },
   {
-    src: '/music/m2.mp3',
-    title: '차이콥스키 「호두까기 인형」 중 꽃의 왈츠',
-    credit: 'The U.S. Army Band, 퍼블릭 도메인 (앞부분 3분 30초)',
-    link: "https://commons.wikimedia.org/wiki/File:P.I._Tchaikovsky's_Waltz_of_the_Flowers_Performed_by_The_U.S._Army_Band,_c._2019.mp3",
-  },
-  {
-    src: '/music/m3.mp3',
-    title: '바흐 「예수, 인간 소망의 기쁨」',
+    src: '/music/c2.mp3',
+    title: '고요한 밤 거룩한 밤',
     credit: 'Kevin MacLeod (incompetech.com), CC BY 3.0',
-    link: "https://commons.wikimedia.org/wiki/File:Jesu,_Joy_of_Man's_Desiring_(ISRC_USUAN1100189).mp3",
+    link: 'https://commons.wikimedia.org/wiki/File:Silent_Night_(ISRC_USUAN1100075).mp3',
   },
   {
-    src: '/music/m4.mp3',
-    title: '비발디 「사계」 중 겨울 2악장',
-    credit: 'John Harrison (바이올린), CC BY-SA 4.0',
-    link: 'https://commons.wikimedia.org/wiki/File:11_-_Vivaldi_Winter_mvt_2_Largo_-_John_Harrison_violin.ogg',
+    src: '/music/c3.mp3',
+    title: '위 위시 유 어 메리 크리스마스',
+    credit: 'Kevin MacLeod (incompetech.com), CC BY 3.0',
+    link: 'https://commons.wikimedia.org/wiki/File:We_Wish_you_a_Merry_Christmas_(ISRC_USUAN1100369).mp3',
+  },
+  {
+    src: '/music/c4.mp3',
+    title: '오 크리스마스 트리',
+    credit: 'Kevin MacLeod (incompetech.com), CC BY 3.0',
+    link: 'https://commons.wikimedia.org/wiki/File:Oh,_Christmas_Tree_(ISRC_USUAN1100366).mp3',
   },
 ];
 
 let audio = null;
-let idx = Math.floor(Math.random() * TRACKS.length);
+let idx = 0; // 늘 징글벨부터
 let onChange = () => {};
 
 export function setTrackListener(fn) { onChange = fn; }
