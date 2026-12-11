@@ -1,4 +1,4 @@
-import { addOrnament, removeOrnament, validTree } from '../../../lib/store';
+import { addOrnament, removeOrnament, validTree, getConfig, isHost } from '../../../lib/store';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -17,6 +17,7 @@ export async function POST(req) {
     if (typeof b.img !== 'string' || !/^data:image\/(webp|png);base64,/.test(b.img)) {
       return Response.json({ error: '오너먼트 그림이 없어요.' }, { status: 400 });
     }
+    if (!(await getConfig(t))) return Response.json({ error: '없는 트리예요.' }, { status: 404 });
     if (b.img.length > 600000) return Response.json({ error: '그림이 너무 커요.' }, { status: 400 });
     if (typeof b.token !== 'string' || b.token.length < 10) {
       return Response.json({ error: '다시 시도해 주세요.' }, { status: 400 });
@@ -47,8 +48,8 @@ export async function DELETE(req) {
     const t = b.t || 'main';
     if (!validTree(t)) return Response.json({ error: '트리 주소가 올바르지 않아요.' }, { status: 400 });
     const pw = process.env.ADMIN_PASSWORD || '';
-    const admin = Boolean(pw) && b.adminPw === pw;
-    if (b.adminPw && !admin) return Response.json({ error: '관리자 비밀번호가 달라요.' }, { status: 403 });
+    const admin = (Boolean(pw) && b.adminPw === pw) || (await isHost(t, b.hostKey));
+    if ((b.adminPw || b.hostKey) && !admin) return Response.json({ error: '관리자 비밀번호가 달라요.' }, { status: 403 });
     const r = await removeOrnament(t, String(b.id || ''), { token: b.token, admin });
     if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
     return Response.json({ ok: true });

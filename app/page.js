@@ -1,357 +1,147 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ORNS from './ornaments.json';
-import LIGHTS from './lights.json';
-import Painter from './Painter';
-import { startMusic, stopMusic, chime, nextTrack, setTrackListener, TRACKS } from './music';
+// 첫 화면: 누구나 주최자가 되어 우리만의 트리를 만들고 링크를 받는다.
+import { useEffect, useState } from 'react';
 
-const TREE_W = 1122, TREE_H = 1402;
+const EXAMPLE_GREETING = '메리 크리스마스! 🎄\n오너먼트를 하나씩 꾸며서\n우리 트리를 함께 완성해요.';
 
-function getTreeCode() {
-  if (typeof window === 'undefined') return 'main';
-  const t = (new URLSearchParams(location.search).get('t') || 'main').toLowerCase();
-  return /^[a-z0-9-]{1,24}$/.test(t) ? t : 'main';
-}
-
-function getToken() {
-  let t = localStorage.getItem('tt-token');
-  if (!t) {
-    t = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-    localStorage.setItem('tt-token', t);
-  }
-  return t;
-}
-
-export default function Home() {
-  const [tree, setTree] = useState('main');
-  const [items, setItems] = useState([]);
-  const [loaded, setLoaded] = useState(false);
-  const [step, setStep] = useState(null); // null | 'pick' | 'paint' | 'place'
-  const [orn, setOrn] = useState(null);
-  const [draft, setDraft] = useState(null); // { img, w, h, x, y, s, r }
-  const [name, setName] = useState('');
-  const [msg, setMsg] = useState('');
+export default function Start() {
+  const [title, setTitle] = useState('');
+  const [greeting, setGreeting] = useState(EXAMPLE_GREETING);
+  const [host, setHost] = useState('');
   const [busy, setBusy] = useState(false);
-  const [toast, setToast] = useState('');
-  const [burst, setBurst] = useState(false);
-  const [justId, setJustId] = useState(null); // 방금 건 오너먼트(반짝임)
-  const [sel, setSel] = useState(null);
-  const [mine, setMine] = useState([]);
-  const [adminPw, setAdminPw] = useState('');
-  const [err, setErr] = useState('');
-  const [music, setMusic] = useState(false);
-  const [track, setTrack] = useState(null);
-  const [showCredit, setShowCredit] = useState(false);
-  const stageRef = useRef(null);
-  const dragRef = useRef(null);
+  const [made, setMade] = useState(null); // { code, key, title }
+  const [mineList, setMineList] = useState([]);
+  const [copied, setCopied] = useState('');
+  const [origin, setOrigin] = useState('');
 
-  // 처음 열 때: 트리 주소·내 기록 읽기
   useEffect(() => {
-    const t = getTreeCode();
-    setTree(t);
-    try { setMine(JSON.parse(localStorage.getItem('tt-mine-' + t) || '[]')); } catch {}
-    setName(localStorage.getItem('tt-name') || '');
-    if (new URLSearchParams(location.search).get('admin') != null) {
-      const saved = sessionStorage.getItem('tt-admin') || '';
-      const pw = saved || window.prompt('관리자 비밀번호를 넣어 주세요') || '';
-      if (pw) { sessionStorage.setItem('tt-admin', pw); setAdminPw(pw); }
+    // 예전 주소(?t=이름) 로 들어오면 새 주소로 보내 준다
+    const sp = new URLSearchParams(location.search);
+    const t = sp.get('t');
+    if (t) {
+      const rest = new URLSearchParams(sp); rest.delete('t');
+      const q = rest.toString();
+      location.replace(`/t/${encodeURIComponent(t.toLowerCase())}${q ? '?' + q : ''}`);
+      return;
     }
+    setOrigin(location.origin);
+    try { setMineList(JSON.parse(localStorage.getItem('tt-hosted') || '[]')); } catch {}
   }, []);
 
-  // 음악: 브라우저 규칙상 화면을 한 번 눌러야 소리가 난다 → 첫 터치 때 자동으로 켠다
-  useEffect(() => {
-    setTrackListener(setTrack);
-    if (localStorage.getItem('tt-music') === 'off') return;
-    const first = () => { if (localStorage.getItem('tt-music') === 'off') return; startMusic(); setMusic(true); };
-    window.addEventListener('pointerdown', first, { once: true });
-    return () => window.removeEventListener('pointerdown', first);
-  }, []);
-
-  function toggleMusic(e) {
-    e.stopPropagation();
-    if (music) { stopMusic(); setMusic(false); localStorage.setItem('tt-music', 'off'); }
-    else { startMusic(); setMusic(true); localStorage.setItem('tt-music', 'on'); }
-  }
-
-  const load = useCallback(async () => {
-    try {
-      const r = await fetch(`/api/tree?t=${tree}`, { cache: 'no-store' });
-      const j = await r.json();
-      if (r.ok) { setItems(j.items || []); setErr(''); }
-      else setErr(j.error || '트리를 불러오지 못했어요.');
-    } catch {
-      setErr('인터넷 연결을 확인해 주세요.');
-    } finally {
-      setLoaded(true);
-    }
-  }, [tree]);
-
-  useEffect(() => {
-    load();
-    const id = setInterval(load, 12000); // 다른 사람이 건 오너먼트도 12초마다 보여 준다
-    return () => clearInterval(id);
-  }, [load]);
-
-  function showToast(t, ms = 3500) {
-    setToast(t);
-    clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => setToast(''), ms);
-  }
-
-  // ── 걸 자리 정하기 (끌어서 옮기기) ──
-  function stagePoint(e) {
-    const r = stageRef.current.getBoundingClientRect();
-    return [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100];
-  }
-  function onDraftDown(e) {
-    e.preventDefault(); e.stopPropagation();
-    const [x, y] = stagePoint(e);
-    dragRef.current = { dx: draft.x - x, dy: draft.y - y };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  }
-  function onDraftMove(e) {
-    if (!dragRef.current) return;
+  async function create(e) {
     e.preventDefault();
-    const [x, y] = stagePoint(e);
-    setDraft((d) => ({
-      ...d,
-      x: Math.min(98, Math.max(2, x + dragRef.current.dx)),
-      y: Math.min(98, Math.max(2, y + dragRef.current.dy)),
-    }));
-  }
-  function onDraftUp() { dragRef.current = null; }
-  function onStageTap(e) {
-    if (step === 'place' && draft) {
-      const [x, y] = stagePoint(e);
-      setDraft((d) => ({ ...d, x, y }));
-    } else {
-      setSel(null);
-    }
-  }
-
-  async function post() {
-    if (!draft || busy) return;
+    if (!title.trim() || busy) return;
     setBusy(true);
     try {
-      localStorage.setItem('tt-name', name.trim());
-      const r = await fetch('/api/orn', {
+      const r = await fetch('/api/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          t: tree, img: draft.img, type: orn?.id, x: draft.x, y: draft.y, s: draft.s, r: draft.r,
-          name: name.trim(), msg: msg.trim(), token: getToken(),
-        }),
+        body: JSON.stringify({ title, greeting, host }),
       });
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error || '게시하지 못했어요.');
-      setItems((list) => [...list.filter((x) => x.id !== j.item.id), j.item]);
-      const nm = [...mine, j.item.id];
-      setMine(nm);
-      localStorage.setItem('tt-mine-' + tree, JSON.stringify(nm));
-      setDraft(null); setStep(null); setMsg(''); setOrn(null);
-      setBurst(true);
-      setJustId(j.item.id);
-      setTimeout(() => setJustId(null), 9000);
-      chime();
-      setTimeout(() => setBurst(false), 7000);
-      showToast('게시 완료! ✨ 트리에 불이 반짝반짝 켜졌어요', 5000);
-    } catch (e) {
-      alert(e.message);
+      if (!r.ok) throw new Error(j.error || '만들지 못했어요.');
+      const item = { code: j.code, key: j.key, title: title.trim(), at: Date.now() };
+      localStorage.setItem('tt-key-' + j.code, j.key);
+      const list = [item, ...mineList];
+      localStorage.setItem('tt-hosted', JSON.stringify(list));
+      setMineList(list);
+      setMade(item);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      alert(err.message);
     } finally {
       setBusy(false);
     }
   }
 
-  async function remove(it) {
-    if (!confirm('이 오너먼트를 트리에서 뗄까요?')) return;
-    const r = await fetch('/api/orn', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ t: tree, id: it.id, token: getToken(), adminPw: adminPw || undefined }),
-    });
-    const j = await r.json();
-    if (!r.ok) { alert(j.error || '떼지 못했어요.'); return; }
-    setItems((list) => list.filter((x) => x.id !== it.id));
-    setSel(null);
-    showToast('오너먼트를 뗐어요');
+  function copy(text, what) {
+    const done = () => { setCopied(what); setTimeout(() => setCopied(''), 2500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => window.prompt('복사하세요', text));
+    else window.prompt('복사하세요', text);
   }
 
-  const lights = useMemo(
-    () => LIGHTS.map((p, i) => ({ x: p[0], y: p[1], d: (i * 0.137) % 3, s: 0.6 + ((i * 7) % 10) / 10 })),
-    [],
-  );
+  async function share(url, t) {
+    if (navigator.share) {
+      try { await navigator.share({ title: `${t} 🎄`, text: '크리스마스 카드가 도착했어요 💌 같이 트리를 꾸며요!', url }); } catch {}
+    } else copy(url, 'join');
+  }
 
-  const placing = step === 'place' && draft;
+  const joinUrl = made ? `${origin}/t/${made.code}` : '';
+  const hostUrl = made ? `${origin}/t/${made.code}?k=${made.key}` : '';
 
   return (
-    <main className={burst ? 'page burst' : 'page'}>
-      <header className="top">
-        <h1>함께 꾸미는 크리스마스 트리 🎄</h1>
-        <p>{loaded ? `지금까지 ${items.length}개의 오너먼트가 걸렸어요` : '트리를 불러오는 중…'}</p>
-      </header>
-
+    <main className="start">
       <div className="snow" aria-hidden>
-        {Array.from({ length: 36 }).map((_, i) => (
+        {Array.from({ length: 30 }).map((_, i) => (
           <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 0.71) % 9}s`, animationDuration: `${8 + (i % 6)}s`, fontSize: `${8 + (i % 4) * 4}px` }}>❄</i>
         ))}
       </div>
 
-      <div className="stage-wrap">
-        <div
-          className="stage"
-          ref={stageRef}
-          style={{ aspectRatio: `${TREE_W} / ${TREE_H}` }}
-          onPointerDown={onStageTap}
-        >
-          <img src="/tree.jpg" alt="크리스마스 트리" className="tree-img" draggable={false} />
+      <section className="start-hero">
+        <img src="/tree.jpg" alt="" />
+        <div>
+          <h1>우리 모두의 크리스마스 트리 🎄</h1>
+          <p>트리를 만들고 링크를 보내 주세요.<br />받은 사람은 크리스마스 카드를 열고, 오너먼트를 색칠해서 트리에 함께 걸어요.</p>
+        </div>
+      </section>
 
-          <div className="lights" aria-hidden>
-            {lights.map((l, i) => (
-              <span
-                key={i}
-                style={{ left: `${l.x}%`, top: `${l.y}%`, animationDelay: `${l.d}s`, '--s': l.s, '--yd': `${(l.y / 100) * 1.6}s` }}
-              />
-            ))}
-          </div>
-          <div className="star-glow" aria-hidden />
+      {made && (
+        <section className="start-card done">
+          <h2>🎉 「{made.title}」 트리가 만들어졌어요!</h2>
 
-          {items.map((it) => (
-            <button
-              key={it.id}
-              className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''} ${justId === it.id ? 'just' : ''}`}
-              style={{ left: `${it.x}%`, top: `${it.y}%`, width: `${it.s}%`, '--r': `${it.r}deg` }}
-              onPointerDown={(e) => { e.stopPropagation(); if (!placing) setSel(it); }}
-              aria-label={`${it.name || '익명'}의 오너먼트`}
-            >
-              <img src={it.img} alt="" draggable={false} />
-              {justId === it.id && (
-                <span className="sparkles" aria-hidden>
-                  {['✦', '✧', '✦', '✧', '✦', '✧'].map((c, k) => <i key={k} style={{ '--k': k }}>{c}</i>)}
-                </span>
-              )}
-            </button>
-          ))}
-
-          {placing && (
-            <div
-              className="orn draft"
-              style={{ left: `${draft.x}%`, top: `${draft.y}%`, width: `${draft.s}%`, '--r': `${draft.r}deg` }}
-              onPointerDown={onDraftDown}
-              onPointerMove={onDraftMove}
-              onPointerUp={onDraftUp}
-              onPointerCancel={onDraftUp}
-            >
-              <img src={draft.img} alt="" draggable={false} />
+          <div className="link-box">
+            <b>① 참여 링크 — 함께할 분들께 보내세요</b>
+            <code>{joinUrl}</code>
+            <div className="row-btns">
+              <button className="primary" onClick={() => share(joinUrl, made.title)}>💬 카톡 등으로 보내기</button>
+              <button className="ghost" onClick={() => copy(joinUrl, 'join')}>{copied === 'join' ? '✅ 복사됨' : '링크 복사'}</button>
             </div>
-          )}
+          </div>
 
-          {sel && !placing && (
-            <div
-              className="bubble"
-              style={{ left: `${Math.min(80, Math.max(20, sel.x))}%`, top: `${sel.y}%` }}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <b>{sel.name || '익명'}</b>
-              {sel.msg && <p>{sel.msg}</p>}
-              {(mine.includes(sel.id) || adminPw) && (
-                <button className="mini" onClick={() => remove(sel)}>트리에서 떼기</button>
-              )}
+          <div className="link-box host">
+            <b>② 주최자 링크 — 나만 간직하세요 🔑</b>
+            <p>이 링크로 열면 아무 오너먼트나 뗄 수 있어요. 남에게 보내지 마세요.</p>
+            <code>{hostUrl}</code>
+            <div className="row-btns">
+              <button className="ghost" onClick={() => copy(hostUrl, 'host')}>{copied === 'host' ? '✅ 복사됨' : '주최자 링크 복사'}</button>
+              <a className="primary" href={hostUrl}>🎄 내 트리 열어 보기</a>
             </div>
-          )}
-        </div>
-      </div>
-
-      {err && <div className="err">{err}</div>}
-
-      {!step && (
-        <button className="fab" onClick={() => { setSel(null); setStep('pick'); }}>
-          🎨 오너먼트 꾸미기
-        </button>
+          </div>
+        </section>
       )}
 
-      {/* 걸 자리 정하는 아래 칸 */}
-      {placing && (
-        <div className="place-panel">
-          <p className="place-tip">👆 오너먼트를 끌어서 걸고 싶은 자리로 옮겨요 (트리를 눌러도 옮겨져요)</p>
-          <div className="sliders">
-            <label>크기
-              <input type="range" min="4" max="24" step="0.5" value={draft.s} onChange={(e) => setDraft((d) => ({ ...d, s: Number(e.target.value) }))} />
-            </label>
-            <label>기울기
-              <input type="range" min="-40" max="40" value={draft.r} onChange={(e) => setDraft((d) => ({ ...d, r: Number(e.target.value) }))} />
-            </label>
-          </div>
-          <div className="inputs">
-            <input placeholder="이름 (예: 해님반 지우)" maxLength={12} value={name} onChange={(e) => setName(e.target.value)} />
-            <input placeholder="한마디 (선택, 예: 메리 크리스마스!)" maxLength={50} value={msg} onChange={(e) => setMsg(e.target.value)} />
-          </div>
-          <div className="row-btns">
-            <button className="ghost" onClick={() => setStep('paint')}>← 다시 칠하기</button>
-            <button className="primary" onClick={post} disabled={busy}>{busy ? '거는 중…' : '✨ 게시'}</button>
-          </div>
-        </div>
-      )}
+      <section className="start-card">
+        <h2>{made ? '트리 하나 더 만들기' : '내 트리 만들기'}</h2>
+        <form onSubmit={create}>
+          <label>트리 이름 <small>(카드 제목이 돼요)</small>
+            <input value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} placeholder="예: 해님반 친구들의 크리스마스 트리" required />
+          </label>
+          <label>카드 인사말
+            <textarea value={greeting} maxLength={120} rows={4} onChange={(e) => setGreeting(e.target.value)} />
+          </label>
+          <label>보내는 사람 <small>(선택)</small>
+            <input value={host} maxLength={20} onChange={(e) => setHost(e.target.value)} placeholder="예: 해님반 담임 김선생님" />
+          </label>
+          <button className="primary big" disabled={busy || !title.trim()}>{busy ? '만드는 중…' : '🎄 트리 만들고 링크 받기'}</button>
+        </form>
+      </section>
 
-      {/* 고르기·칠하기 창 */}
-      {(step === 'pick' || step === 'paint' || step === 'place') && (
-        <div className={step === 'place' ? 'modal hidden' : 'modal'} onPointerDown={(e) => e.target === e.currentTarget && setStep(null)}>
-          <div className="sheet">
-            <button className="close" onClick={() => { setStep(null); setDraft(null); }} aria-label="닫기">✕</button>
-            {step === 'pick' && (
-              <>
-                <h2>어떤 오너먼트를 꾸밀까요?</h2>
-                <p className="sub">하나를 골라 마음대로 색칠해요</p>
-                <div className="grid">
-                  {ORNS.map((o) => (
-                    <button key={o.id} className="pick" onClick={() => { setOrn(o); setStep('paint'); }}>
-                      <img src={`/orn/${String(o.id).padStart(2, '0')}.png`} alt="" loading="lazy" />
-                      <span>{o.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            {step !== 'pick' && orn && (
-              <Painter
-                orn={orn}
-                onBack={() => setStep('pick')}
-                onDone={(p) => {
-                  setDraft((d) => ({ x: d?.x ?? 50, y: d?.y ?? 55, s: d?.s ?? 13, r: d?.r ?? 0, ...p }));
-                  setStep('place');
-                }}
-              />
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="music-box" onPointerDown={(e) => e.stopPropagation()}>
-        <button className={music ? 'music-btn on' : 'music-btn'} onClick={toggleMusic} aria-label="음악 켜기/끄기">
-          {music ? '🎵 음악 끄기' : '🔇 음악 켜기'}
-        </button>
-        {music && track && (
-          <div className="now">
-            <span>♪ {track.title}</span>
-            <button onClick={() => nextTrack()} aria-label="다음 곡">⏭</button>
-          </div>
-        )}
-      </div>
-
-      <footer className="credit">
-        <button onClick={() => setShowCredit((v) => !v)}>🎼 음악 출처</button>
-        {showCredit && (
-          <ul>
-            {TRACKS.map((t) => (
-              <li key={t.src}>
-                {t.title} — <a href={t.link} target="_blank" rel="noreferrer">{t.credit}</a>
+      {mineList.length > 0 && (
+        <section className="start-card">
+          <h2>내가 만든 트리</h2>
+          <p className="sub">이 휴대폰(컴퓨터)에서 만든 트리예요. 누르면 주최자로 열려요.</p>
+          <ul className="mine-list">
+            {mineList.map((m) => (
+              <li key={m.code}>
+                <a href={`/t/${m.code}?k=${m.key}`}>🎄 {m.title}</a>
+                <button className="ghost" onClick={() => copy(`${origin}/t/${m.code}`, m.code)}>
+                  {copied === m.code ? '✅ 복사됨' : '참여 링크 복사'}
+                </button>
               </li>
             ))}
           </ul>
-        )}
-      </footer>
-
-      {toast && <div className="toast">{toast}</div>}
-      {adminPw && <div className="admin-badge">관리자 모드: 오너먼트를 누르면 뗄 수 있어요</div>}
+        </section>
+      )}
     </main>
   );
 }
