@@ -37,6 +37,7 @@ export default function TreeApp({ code }) {
   const [justId, setJustId] = useState(null); // 방금 건 오너먼트(반짝임)
   const [newIds, setNewIds] = useState([]); // 다른 사람이 막 건 오너먼트(떨어지듯 반짝)
   const [big, setBig] = useState(false); // 큰 화면 보기
+  const [howto, setHowto] = useState(false); // 꾸미는 방법 영상
   const [qr, setQr] = useState('');
   const knownRef = useRef(null);
   const enterBigRef = useRef(null);
@@ -325,7 +326,11 @@ export default function TreeApp({ code }) {
       {err && <div className="err">{err}</div>}
 
       {!step && !big && (
-        <button className="fab" onClick={() => { setSel(null); setStep('pick'); }}>
+        <button className="fab" onClick={() => {
+          setSel(null);
+          let seen = false; try { seen = localStorage.getItem('tt-howto') === '1'; } catch {}
+          if (seen) setStep('pick'); else setHowto(true);
+        }}>
           🎨 오너먼트 꾸미기
         </button>
       )}
@@ -353,6 +358,29 @@ export default function TreeApp({ code }) {
         </div>
       )}
 
+      {/* 꾸미는 방법 영상 */}
+      {howto && (
+        <div className="modal howto-modal" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="howto">
+            <h2>🎬 오너먼트 꾸미는 방법</h2>
+            <p className="sub">1분짜리 영상을 보고 그대로 따라 해 보세요</p>
+            <video src="/howto.mp4" poster="/howto.jpg" controls autoPlay muted playsInline preload="auto" />
+            <button
+              className="primary big"
+              onClick={() => {
+                try { localStorage.setItem('tt-howto', '1'); } catch {}
+                setHowto(false); setStep('pick');
+              }}
+            >
+              🎨 이제 꾸미러 가기
+            </button>
+            <button className="ghost" onClick={() => { try { localStorage.setItem('tt-howto', '1'); } catch {} setHowto(false); }}>
+              나중에 할게요
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 고르기·칠하기 창 */}
       {(step === 'pick' || step === 'paint' || step === 'place') && (
         <div className={step === 'place' ? 'modal hidden' : 'modal'} onPointerDown={(e) => e.target === e.currentTarget && setStep(null)}>
@@ -362,6 +390,7 @@ export default function TreeApp({ code }) {
               <>
                 <h2>어떤 오너먼트를 꾸밀까요?</h2>
                 <p className="sub">하나를 골라 마음대로 색칠해요</p>
+                <button className="howto-link" onClick={() => setHowto(true)}>▶ 꾸미는 방법 영상 다시 보기</button>
                 <div className="grid">
                   {ORNS.map((o) => (
                     <button key={o.id} className="pick" onClick={() => { setOrn(o); setStep('paint'); }}>
