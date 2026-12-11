@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ORNS from './ornaments.json';
 import LIGHTS from './lights.json';
 import Painter from './Painter';
+import { startMusic, stopMusic, chime, nextTrack, setTrackListener, TRACKS } from './music';
 
 const TREE_W = 1122, TREE_H = 1402;
 
@@ -37,6 +38,9 @@ export default function Home() {
   const [mine, setMine] = useState([]);
   const [adminPw, setAdminPw] = useState('');
   const [err, setErr] = useState('');
+  const [music, setMusic] = useState(false);
+  const [track, setTrack] = useState(null);
+  const [showCredit, setShowCredit] = useState(false);
   const stageRef = useRef(null);
   const dragRef = useRef(null);
 
@@ -52,6 +56,21 @@ export default function Home() {
       if (pw) { sessionStorage.setItem('tt-admin', pw); setAdminPw(pw); }
     }
   }, []);
+
+  // 음악: 브라우저 규칙상 화면을 한 번 눌러야 소리가 난다 → 첫 터치 때 자동으로 켠다
+  useEffect(() => {
+    setTrackListener(setTrack);
+    if (localStorage.getItem('tt-music') === 'off') return;
+    const first = () => { if (localStorage.getItem('tt-music') === 'off') return; startMusic(); setMusic(true); };
+    window.addEventListener('pointerdown', first, { once: true });
+    return () => window.removeEventListener('pointerdown', first);
+  }, []);
+
+  function toggleMusic(e) {
+    e.stopPropagation();
+    if (music) { stopMusic(); setMusic(false); localStorage.setItem('tt-music', 'off'); }
+    else { startMusic(); setMusic(true); localStorage.setItem('tt-music', 'on'); }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -130,6 +149,7 @@ export default function Home() {
       localStorage.setItem('tt-mine-' + tree, JSON.stringify(nm));
       setDraft(null); setStep(null); setMsg(''); setOrn(null);
       setBurst(true);
+      chime();
       setTimeout(() => setBurst(false), 7000);
       showToast('게시 완료! ✨ 트리에 불이 반짝반짝 켜졌어요', 5000);
     } catch (e) {
@@ -296,6 +316,31 @@ export default function Home() {
           </div>
         </div>
       )}
+
+      <div className="music-box" onPointerDown={(e) => e.stopPropagation()}>
+        <button className={music ? 'music-btn on' : 'music-btn'} onClick={toggleMusic} aria-label="음악 켜기/끄기">
+          {music ? '🎵 음악 끄기' : '🔇 음악 켜기'}
+        </button>
+        {music && track && (
+          <div className="now">
+            <span>♪ {track.title}</span>
+            <button onClick={() => nextTrack()} aria-label="다음 곡">⏭</button>
+          </div>
+        )}
+      </div>
+
+      <footer className="credit">
+        <button onClick={() => setShowCredit((v) => !v)}>🎼 음악 출처</button>
+        {showCredit && (
+          <ul>
+            {TRACKS.map((t) => (
+              <li key={t.src}>
+                {t.title} — <a href={t.link} target="_blank" rel="noreferrer">{t.credit}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </footer>
 
       {toast && <div className="toast">{toast}</div>}
       {adminPw && <div className="admin-badge">관리자 모드: 오너먼트를 누르면 뗄 수 있어요</div>}

@@ -233,3 +233,24 @@ input[type=range] { width: 100%; accent-color: #c1121f; }
   position: fixed; left: 8px; top: 8px; z-index: 30; background: #ffd166; color: #3b2412;
   font-size: 12px; padding: 4px 8px; border-radius: 8px;
 }
+
+/* 음악 단추 */
+.music-box { position: fixed; right: 10px; top: 10px; z-index: 35; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.now {
+  display: flex; align-items: center; gap: 6px; max-width: min(70vw, 300px);
+  background: rgba(10, 20, 45, .75); color: #ffe9a8; font-size: 12px; padding: 4px 6px 4px 10px; border-radius: 14px;
+}
+.now span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now button { background: rgba(255,255,255,.15); color: #fff; border-radius: 10px; padding: 2px 7px; font-size: 13px; }
+.credit { text-align: center; margin-top: 14px; position: relative; z-index: 2; font-size: 12px; }
+.credit > button { background: none; color: rgba(255,255,255,.6); font-size: 12px; text-decoration: underline; }
+.credit ul { list-style: none; margin: 8px auto 0; max-width: 560px; padding: 0 12px; color: rgba(255,255,255,.75); line-height: 1.7; }
+.credit a { color: #ffe9a8; }
+.music-btn {
+  background: rgba(255, 248, 225, .92); color: #7a1414;
+  font-family: 'Jua', sans-serif; font-size: 15px;
+  padding: 8px 12px; border-radius: 20px; box-shadow: 0 3px 10px rgba(0,0,0,.35);
+}
+.music-btn.on { animation: musicpulse 1.6s ease-in-out infinite; }
+@keyframes musicpulse { 0%,100% { box-shadow: 0 3px 10px rgba(0,0,0,.35); } 50% { box-shadow: 0 0 14px rgba(255, 215, 120, .9); } }
+@media (max-width: 520px) { .top { padding-top: 72px; } }
