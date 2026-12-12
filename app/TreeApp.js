@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ORNS from './ornaments.json';
 import LIGHTS from './lights.json';
-import Painter from './Painter';
+import Painter, { forgetPaint } from './Painter';
+import OpenInChrome from './OpenInChrome';
 import IntroCard from './IntroCard';
 import { firstSpot, nearestFree, overlaps } from '../lib/place';
 import { startMusic, stopMusic, chime, nextTrack, setTrackListener, TRACKS } from './music';
@@ -42,6 +43,7 @@ export default function TreeApp({ code }) {
   const [qr, setQr] = useState('');
   const knownRef = useRef(null);
   const enterBigRef = useRef(null);
+  const [bump, setBump] = useState(null); // 튕기는 중: { hit: 부딪힌 오너먼트 id들 }
   const [settleTick, setSettleTick] = useState(0); // 손을 뗄 때마다 +1 → 겹치면 빈자리로
   const localRef = useRef(new Map()); // 방금 내가 걸기·옮기기·떼기 한 것: id -> { item(떼면 null), until }
   const [sel, setSel] = useState(null);
@@ -53,6 +55,7 @@ export default function TreeApp({ code }) {
   const [showCredit, setShowCredit] = useState(false);
   const stageRef = useRef(null);
   const dragRef = useRef(null);
+  const bumpTimer = useRef(null);
 
   // 처음 열 때: 트리 주소·내 기록 읽기
   useEffect(() => {
@@ -151,14 +154,48 @@ export default function TreeApp({ code }) {
     if (!overlaps(draft, items, draft.moveId)) return;
     const p = nearestFree(draft, items, draft.moveId);
     if (!p) { showToast('빈자리가 없어요. 크기를 줄여 보세요'); return; }
+    // 통! 하고 튕겨 빈자리로, 부딪힌 오너먼트도 흔들
+    setBump({ hit: items.filter((x) => x.id !== draft.moveId && overlaps(draft, [x])).map((x) => x.id) });
+    clearTimeout(bumpTimer.current);
+    bumpTimer.current = setTimeout(() => setBump(null), 800);
     setDraft((d) => (d ? { ...d, ...p } : d));
-    showToast(p.s < draft.s ? '이미 걸린 자리예요. 옆 빈자리에 맞춰 조금 작게 놓았어요' : '이미 걸린 자리예요. 가까운 빈자리로 옮겼어요');
+    showToast(p.s < draft.s ? '통! 이미 걸린 자리라 옆으로 비켜 조금 작게 놓았어요' : '통! 이미 걸린 자리라 옆 빈자리로 비켜 갔어요');
   }, [settleTick, items, step]);
   const settle = () => setSettleTick((n) => n + 1);
+
+  // 휴대폰 뒤로가기: 사이트를 나가지 않고 한 단계 앞으로만 간다
+  const depth = (step === 'pick' ? 1 : step === 'paint' ? 2 : step === 'place' ? (draft?.moveId ? 1 : 3) : 0) + (howto ? 1 : 0);
+  const pushedRef = useRef(0);   // 방문 기록에 넣어 둔 단계 수
+  const ignoreRef = useRef(false);
+  const backRef = useRef(null);
+  backRef.current = () => {
+    if (howto) setHowto(false);
+    else if (step === 'place' && draft?.moveId) cancelMove();
+    else if (step === 'place') setStep('paint');
+    else if (step === 'paint') setStep('pick');
+    else if (step === 'pick') setStep(null);
+  };
+  useEffect(() => {
+    while (pushedRef.current < depth) { window.history.pushState({ tt: 1 }, ''); pushedRef.current++; }
+    if (pushedRef.current > depth) {
+      const n = pushedRef.current - depth;
+      pushedRef.current = depth; ignoreRef.current = true;
+      window.history.go(-n);
+    }
+  }, [depth]);
+  useEffect(() => {
+    const onPop = () => {
+      if (ignoreRef.current) { ignoreRef.current = false; return; }
+      if (pushedRef.current > 0) { pushedRef.current--; backRef.current(); }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   function onDraftDown(e) {
     e.preventDefault(); e.stopPropagation();
     const [x, y] = stagePoint(e);
+    setBump(null);
     dragRef.current = { dx: draft.x - x, dy: draft.y - y };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
@@ -177,7 +214,7 @@ export default function TreeApp({ code }) {
     if (step === 'place' && draft) {
       const [x, y] = stagePoint(e);
       setDraft((d) => ({ ...d, x, y }));
-      settle();
+      setTimeout(settle, 120); // 누른 자리에 잠깐 닿았다가 튕기게
     } else {
       setSel(null);
     }
@@ -238,6 +275,7 @@ export default function TreeApp({ code }) {
       const nm = [...mine, j.item.id];
       setMine(nm);
       localStorage.setItem('tt-mine-' + tree, JSON.stringify(nm));
+      forgetPaint(orn?.id);
       setDraft(null); setStep(null); setMsg(''); setOrn(null);
       setBurst(true);
       setJustId(j.item.id);
@@ -294,7 +332,7 @@ export default function TreeApp({ code }) {
   const placing = step === 'place' && draft;
 
   return (
-    <main className={`page ${burst ? 'burst' : ''} ${big ? 'big' : ''}`}>
+    <main className={`page ${step === 'pick' || step === 'paint' || howto ? 'calm' : ''} ${burst ? 'burst' : ''} ${big ? 'big' : ''}`}>
       {!big && (
         <button className="big-btn" onClick={enterBig}>📺 큰 화면으로 보기</button>
       )}
@@ -340,7 +378,7 @@ export default function TreeApp({ code }) {
           {items.filter((it) => !(placing && draft.moveId === it.id)).map((it) => (
             <button
               key={it.id}
-              className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''} ${justId === it.id || newIds.includes(it.id) ? 'just' : ''} ${newIds.includes(it.id) ? 'drop' : ''}`}
+              className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''} ${justId === it.id || newIds.includes(it.id) ? 'just' : ''} ${newIds.includes(it.id) ? 'drop' : ''} ${bump?.hit.includes(it.id) ? 'hit' : ''}`}
               style={{ left: `${it.x}%`, top: `${it.y}%`, width: `${it.s}%`, '--r': `${it.r}deg` }}
               onPointerDown={(e) => { e.stopPropagation(); if (!placing) setSel(it); }}
               aria-label={`${it.name || '익명'}의 오너먼트`}
@@ -356,7 +394,7 @@ export default function TreeApp({ code }) {
 
           {placing && (
             <div
-              className={`orn draft ${overlaps(draft, items, draft.moveId) ? 'taken' : ''}`}
+              className={`orn draft ${overlaps(draft, items, draft.moveId) ? 'taken' : ''} ${bump ? 'bump' : ''}`}
               style={{ left: `${draft.x}%`, top: `${draft.y}%`, width: `${draft.s}%`, '--r': `${draft.r}deg` }}
               onPointerDown={onDraftDown}
               onPointerMove={onDraftMove}
@@ -453,7 +491,7 @@ export default function TreeApp({ code }) {
 
       {/* 고르기·칠하기 창 */}
       {(step === 'pick' || step === 'paint' || step === 'place') && (
-        <div className={step === 'place' ? 'modal hidden' : 'modal'} onPointerDown={(e) => e.target === e.currentTarget && setStep(null)}>
+        <div className={step === 'place' ? 'modal hidden' : 'modal'} onPointerDown={(e) => e.target === e.currentTarget && step === 'pick' && setStep(null)}>
           <div className="sheet">
             <button className="close" onClick={() => { setStep(null); setDraft(null); }} aria-label="닫기">✕</button>
             {step === 'pick' && (
@@ -519,6 +557,7 @@ export default function TreeApp({ code }) {
         </div>
       )}
 
+      {!step && !howto && !big && <OpenInChrome tree={tree} />}
       {intro && config && (
         <IntroCard config={config} count={items.length} onOpen={() => setIntro(false)} />
       )}

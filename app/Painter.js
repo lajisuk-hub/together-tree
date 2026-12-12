@@ -21,6 +21,10 @@ function hexToRgb(h) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+// 칠하던 그림을 잠깐 기억해 둔다: 실수로 닫아도 같은 오너먼트를 다시 고르면 이어서 칠한다
+const keep = {};
+export function forgetPaint(id) { delete keep[id]; }
+
 export default function Painter({ orn, onDone, onBack }) {
   const canvasRef = useRef(null);
   const st = useRef(null); // { w,h, base, L, A, paint(flag), col(rgb) }
@@ -59,7 +63,9 @@ export default function Painter({ orn, onDone, onBack }) {
           G[i] = Math.hypot(gx, gy) / 4;
         }
       }
-      st.current = { w, h, base, L, A, G, flag: new Uint8Array(w * h), col: new Uint8Array(w * h * 3) };
+      const k = keep[orn.id];
+      st.current = k || { w, h, base, L, A, G, flag: new Uint8Array(w * h), col: new Uint8Array(w * h * 3) };
+      if (k) render();
       undo.current = []; setCanUndo(false);
       setReady(true);
     };
@@ -92,6 +98,8 @@ export default function Painter({ orn, onDone, onBack }) {
 
   function snapshot() {
     const s = st.current;
+    for (const id of Object.keys(keep)) if (id !== String(orn.id)) delete keep[id]; // 가장 최근 것만
+    keep[orn.id] = s;
     undo.current.push({ flag: s.flag.slice(), col: s.col.slice() });
     if (undo.current.length > 25) undo.current.shift();
     setCanUndo(true);

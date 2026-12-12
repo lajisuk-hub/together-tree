@@ -581,3 +581,35 @@ input[type=range] { width: 100%; accent-color: #c1121f; }
 .bubble .mini.move { background: #c1121f; color: #fff; }
 /* 이미 걸린 자리 위에 있을 때 */
 .orn.draft.taken { outline-color: #ff4d4d; outline-style: solid; }
+
+/* 이미 걸린 자리에 놓으면: 통! 튕겨서 옆 빈자리로 */
+.orn.draft.bump { transition: left .6s cubic-bezier(.3, 1.7, .5, 1), top .6s cubic-bezier(.3, 1.7, .5, 1), width .4s ease; }
+.orn.draft.bump img { animation: boing .7s ease-out; }
+@keyframes boing {
+  0% { transform: scale(1); } 18% { transform: scale(1.18, .78); } 40% { transform: scale(.88, 1.15); }
+  62% { transform: scale(1.07, .94); } 82% { transform: scale(.98, 1.03); } 100% { transform: scale(1); }
+}
+.orn.hit { animation: hitshake .6s ease-out; }
+@keyframes hitshake {
+  0%, 100% { transform: translate(-50%, -50%) rotate(var(--r, 0deg)); }
+  20% { transform: translate(-50%, -50%) rotate(calc(var(--r, 0deg) - 16deg)); }
+  45% { transform: translate(-50%, -50%) rotate(calc(var(--r, 0deg) + 12deg)); }
+  70% { transform: translate(-50%, -50%) rotate(calc(var(--r, 0deg) - 6deg)); }
+}
+
+/* 화면을 아래로 쓸어내려도 새로고침되지 않게 */
+html, body { overscroll-behavior: none; }
+.sheet { overscroll-behavior: contain; }
+/* 고르고 칠하는 동안은 뒤에서 반짝이는 효과를 멈춰 휴대폰을 가볍게 */
+.page.calm .snow, .page.calm .lights, .page.calm .star-glow { display: none; }
+.page.calm .stage .orn, .page.calm .stage .orn *, .page.calm .tree-img { animation: none !important; }
+
+/* 크롬으로 열기 띠 */
+.to-chrome {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 70;
+  display: flex; align-items: center; gap: 4px; background: #fffaf0; border-radius: 30px; padding: 5px 6px 5px 8px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.5); white-space: nowrap;
+}
+.to-chrome-go { background: #1a73e8; color: #fff; border-radius: 24px; padding: 11px 18px; font-size: 16px; font-weight: 700; }
+.to-chrome-x { background: none; color: #5a3a1a; width: 36px; height: 36px; font-size: 16px; }
+.page:has(.to-chrome) .fab { bottom: 82px; }
