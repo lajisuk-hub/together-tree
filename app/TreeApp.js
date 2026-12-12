@@ -4,7 +4,7 @@ import ORNS from './ornaments.json';
 import LIGHTS from './lights.json';
 import Painter from './Painter';
 import IntroCard from './IntroCard';
-import { freeSpot } from '../lib/spot';
+import { firstSpot, nearestFree, overlaps } from '../lib/place';
 import { startMusic, stopMusic, chime, nextTrack, setTrackListener, TRACKS } from './music';
 
 const TREE_W = 1122, TREE_H = 1402;
@@ -42,6 +42,7 @@ export default function TreeApp({ code }) {
   const [qr, setQr] = useState('');
   const knownRef = useRef(null);
   const enterBigRef = useRef(null);
+  const [settleTick, setSettleTick] = useState(0); // 손을 뗄 때마다 +1 → 겹치면 빈자리로
   const localRef = useRef(new Map()); // 방금 내가 걸기·옮기기·떼기 한 것: id -> { item(떼면 null), until }
   const [sel, setSel] = useState(null);
   const [mine, setMine] = useState([]);
@@ -143,6 +144,18 @@ export default function TreeApp({ code }) {
     const r = stageRef.current.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100];
   }
+  // 손을 떼었거나 그 사이 남이 먼저 걸었을 때: 겹치면 가장 가까운 빈자리로 비켜 준다
+  useEffect(() => {
+    if (step !== 'place' || !draft || dragRef.current) return;
+    if (draft.moveId && !settleTick) return; // 옮기기를 막 시작했을 땐 그대로 둔다
+    if (!overlaps(draft, items, draft.moveId)) return;
+    const p = nearestFree(draft, items, draft.moveId);
+    if (!p) { showToast('빈자리가 없어요. 크기를 줄여 보세요'); return; }
+    setDraft((d) => (d ? { ...d, ...p } : d));
+    showToast(p.s < draft.s ? '이미 걸린 자리예요. 옆 빈자리에 맞춰 조금 작게 놓았어요' : '이미 걸린 자리예요. 가까운 빈자리로 옮겼어요');
+  }, [settleTick, items, step]);
+  const settle = () => setSettleTick((n) => n + 1);
+
   function onDraftDown(e) {
     e.preventDefault(); e.stopPropagation();
     const [x, y] = stagePoint(e);
@@ -159,11 +172,12 @@ export default function TreeApp({ code }) {
       y: Math.min(98, Math.max(2, y + dragRef.current.dy)),
     }));
   }
-  function onDraftUp() { dragRef.current = null; }
+  function onDraftUp() { if (dragRef.current) { dragRef.current = null; settle(); } }
   function onStageTap(e) {
     if (step === 'place' && draft) {
       const [x, y] = stagePoint(e);
       setDraft((d) => ({ ...d, x, y }));
+      settle();
     } else {
       setSel(null);
     }
@@ -173,8 +187,8 @@ export default function TreeApp({ code }) {
 
   // ── 이미 건 오너먼트 옮기기 ──
   function startMove(it) {
-    setSel(null); setOrn(null);
-    setDraft({ img: it.img, x: it.x, y: it.y, s: it.s, r: it.r || 0, moveId: it.id });
+    setSel(null); setOrn(null); setSettleTick(0);
+    setDraft({ img: it.img, x: it.x, y: it.y, s: it.s, r: it.r || 0, type: it.type, moveId: it.id });
     setStep('place');
   }
   function cancelMove() { setDraft(null); setStep(null); }
@@ -342,7 +356,7 @@ export default function TreeApp({ code }) {
 
           {placing && (
             <div
-              className="orn draft"
+              className={`orn draft ${overlaps(draft, items, draft.moveId) ? 'taken' : ''}`}
               style={{ left: `${draft.x}%`, top: `${draft.y}%`, width: `${draft.s}%`, '--r': `${draft.r}deg` }}
               onPointerDown={onDraftDown}
               onPointerMove={onDraftMove}
@@ -387,10 +401,10 @@ export default function TreeApp({ code }) {
       {/* 걸 자리 정하는 아래 칸 */}
       {placing && (
         <div className="place-panel">
-          <p className="place-tip">👆 오너먼트를 끌어서 걸고 싶은 자리로 옮겨요 (트리를 눌러도 옮겨져요)</p>
+          <p className="place-tip">👆 오너먼트를 끌어서 빈자리로 옮겨요 (빨간 테두리는 이미 걸린 자리예요)</p>
           <div className="sliders">
             <label>크기
-              <input type="range" min="4" max="24" step="0.5" value={draft.s} onChange={(e) => setDraft((d) => ({ ...d, s: Number(e.target.value) }))} />
+              <input type="range" min="4" max="24" step="0.5" value={draft.s} onPointerUp={settle} onKeyUp={settle} onTouchEnd={settle} onChange={(e) => setDraft((d) => ({ ...d, s: Number(e.target.value) }))} />
             </label>
             <label>기울기
               <input type="range" min="-40" max="40" value={draft.r} onChange={(e) => setDraft((d) => ({ ...d, r: Number(e.target.value) }))} />
@@ -462,8 +476,8 @@ export default function TreeApp({ code }) {
                 orn={orn}
                 onBack={() => setStep('pick')}
                 onDone={(p) => {
-                  const spot = freeSpot(items);
-                  setDraft((d) => ({ x: d?.x ?? spot.x, y: d?.y ?? spot.y, s: d?.s ?? 13, r: d?.r ?? 0, ...p }));
+                  const spot = firstSpot(items, orn.id);
+                  setDraft((d) => ({ x: d?.x ?? spot.x, y: d?.y ?? spot.y, s: d?.s ?? spot.s, r: d?.r ?? 0, ...p, type: orn.id }));
                   setStep('place');
                 }}
               />

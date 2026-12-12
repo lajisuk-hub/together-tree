@@ -34,8 +34,9 @@ export async function POST(req) {
     if (data.x == null || data.y == null || data.s == null) {
       return Response.json({ error: '걸 자리가 올바르지 않아요.' }, { status: 400 });
     }
-    const item = await addOrnament(t, data);
-    return Response.json({ item });
+    const r = await addOrnament(t, data);
+    if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
+    return Response.json({ item: r.item });
   } catch (err) {
     console.error(err);
     return Response.json({ error: '게시 중 문제가 생겼어요: ' + err.message }, { status: 500 });

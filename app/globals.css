@@ -579,3 +579,5 @@ input[type=range] { width: 100%; accent-color: #c1121f; }
 /* 건 오너먼트 옮기기 단추 */
 .mini-row { display: flex; gap: 6px; justify-content: center; white-space: nowrap; }
 .bubble .mini.move { background: #c1121f; color: #fff; }
+/* 이미 걸린 자리 위에 있을 때 */
+.orn.draft.taken { outline-color: #ff4d4d; outline-style: solid; }
