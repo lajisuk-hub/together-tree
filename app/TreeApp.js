@@ -4,6 +4,7 @@ import ORNS from './ornaments.json';
 import LIGHTS from './lights.json';
 import Painter from './Painter';
 import IntroCard from './IntroCard';
+import { freeSpot } from '../lib/spot';
 import { startMusic, stopMusic, chime, nextTrack, setTrackListener, TRACKS } from './music';
 
 const TREE_W = 1122, TREE_H = 1402;
@@ -41,6 +42,7 @@ export default function TreeApp({ code }) {
   const [qr, setQr] = useState('');
   const knownRef = useRef(null);
   const enterBigRef = useRef(null);
+  const localRef = useRef(new Map()); // 방금 내가 걸기·옮기기·떼기 한 것: id -> { item(떼면 null), until }
   const [sel, setSel] = useState(null);
   const [mine, setMine] = useState([]);
   const [adminPw, setAdminPw] = useState('');
@@ -89,7 +91,15 @@ export default function TreeApp({ code }) {
       const r = await fetch(`/api/tree?t=${tree}${k ? `&k=${encodeURIComponent(k)}` : ''}`, { cache: 'no-store' });
       const j = await r.json();
       if (r.ok) {
-        const list = j.items || [];
+        // 서버 목록이 몇 초 늦을 수 있어, 방금 내가 한 일은 20초 동안 내 화면 것을 쓴다
+        let list = j.items || [];
+        for (const [id, l] of localRef.current) {
+          if (Date.now() > l.until) { localRef.current.delete(id); continue; }
+          const cur = list.find((x) => x.id === id);
+          if (!l.item) list = list.filter((x) => x.id !== id);
+          else if (!cur) list = [...list, l.item];
+          else if ((cur.v || 0) < (l.item.v || 0)) list = list.map((x) => (x.id === id ? l.item : x));
+        }
         // 새로 걸린 오너먼트 찾기 → 떨어지듯 반짝 + 알림
         if (knownRef.current) {
           const fresh = list.filter((x) => !knownRef.current.has(x.id));
@@ -159,6 +169,40 @@ export default function TreeApp({ code }) {
     }
   }
 
+  function keepLocal(id, item) { localRef.current.set(id, { item, until: Date.now() + 20000 }); }
+
+  // ── 이미 건 오너먼트 옮기기 ──
+  function startMove(it) {
+    setSel(null); setOrn(null);
+    setDraft({ img: it.img, x: it.x, y: it.y, s: it.s, r: it.r || 0, moveId: it.id });
+    setStep('place');
+  }
+  function cancelMove() { setDraft(null); setStep(null); }
+  async function saveMove() {
+    if (!draft || busy) return;
+    setBusy(true);
+    try {
+      const r = await fetch('/api/orn', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          t: tree, id: draft.moveId, x: draft.x, y: draft.y, s: draft.s, r: draft.r,
+          token: getToken(), adminPw: adminPw || undefined, hostKey: isHost ? hostKey : undefined,
+        }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || '옮기지 못했어요.');
+      keepLocal(j.item.id, j.item);
+      setItems((list) => list.map((x) => (x.id === j.item.id ? j.item : x)));
+      setDraft(null); setStep(null);
+      showToast('새 자리로 옮겼어요 ✨');
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function post() {
     if (!draft || busy) return;
     setBusy(true);
@@ -175,6 +219,7 @@ export default function TreeApp({ code }) {
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || '게시하지 못했어요.');
       knownRef.current?.add(j.item.id);
+      keepLocal(j.item.id, j.item);
       setItems((list) => [...list.filter((x) => x.id !== j.item.id), j.item]);
       const nm = [...mine, j.item.id];
       setMine(nm);
@@ -221,6 +266,7 @@ export default function TreeApp({ code }) {
     });
     const j = await r.json();
     if (!r.ok) { alert(j.error || '떼지 못했어요.'); return; }
+    keepLocal(it.id, null);
     setItems((list) => list.filter((x) => x.id !== it.id));
     setSel(null);
     showToast('오너먼트를 뗐어요');
@@ -277,7 +323,7 @@ export default function TreeApp({ code }) {
           </div>
           <div className="star-glow" aria-hidden />
 
-          {items.map((it) => (
+          {items.filter((it) => !(placing && draft.moveId === it.id)).map((it) => (
             <button
               key={it.id}
               className={`orn ${sel?.id === it.id ? 'sel' : ''} ${mine.includes(it.id) ? 'mine' : ''} ${justId === it.id || newIds.includes(it.id) ? 'just' : ''} ${newIds.includes(it.id) ? 'drop' : ''}`}
@@ -316,7 +362,10 @@ export default function TreeApp({ code }) {
               <b>{sel.name || '익명'}</b>
               {sel.msg && <p>{sel.msg}</p>}
               {(mine.includes(sel.id) || adminPw || isHost) && (
-                <button className="mini" onClick={() => remove(sel)}>트리에서 떼기</button>
+                <div className="mini-row">
+                  <button className="mini move" onClick={() => startMove(sel)}>✋ 옮기기</button>
+                  <button className="mini" onClick={() => remove(sel)}>트리에서 떼기</button>
+                </div>
               )}
             </div>
           )}
@@ -347,14 +396,21 @@ export default function TreeApp({ code }) {
               <input type="range" min="-40" max="40" value={draft.r} onChange={(e) => setDraft((d) => ({ ...d, r: Number(e.target.value) }))} />
             </label>
           </div>
-          <div className="inputs">
+          {!draft.moveId && <div className="inputs">
             <input placeholder="이름 (예: 해님반 지우)" maxLength={12} value={name} onChange={(e) => setName(e.target.value)} />
             <input placeholder="한마디 (선택, 예: 메리 크리스마스!)" maxLength={50} value={msg} onChange={(e) => setMsg(e.target.value)} />
-          </div>
-          <div className="row-btns">
-            <button className="ghost" onClick={() => setStep('paint')}>← 다시 칠하기</button>
-            <button className="primary" onClick={post} disabled={busy}>{busy ? '거는 중…' : '✨ 게시'}</button>
-          </div>
+          </div>}
+          {draft.moveId ? (
+            <div className="row-btns">
+              <button className="ghost" onClick={cancelMove}>취소</button>
+              <button className="primary" onClick={saveMove} disabled={busy}>{busy ? '옮기는 중…' : '✅ 여기에 두기'}</button>
+            </div>
+          ) : (
+            <div className="row-btns">
+              <button className="ghost" onClick={() => setStep('paint')}>← 다시 칠하기</button>
+              <button className="primary" onClick={post} disabled={busy}>{busy ? '거는 중…' : '✨ 게시'}</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -406,7 +462,8 @@ export default function TreeApp({ code }) {
                 orn={orn}
                 onBack={() => setStep('pick')}
                 onDone={(p) => {
-                  setDraft((d) => ({ x: d?.x ?? 50, y: d?.y ?? 55, s: d?.s ?? 13, r: d?.r ?? 0, ...p }));
+                  const spot = freeSpot(items);
+                  setDraft((d) => ({ x: d?.x ?? spot.x, y: d?.y ?? spot.y, s: d?.s ?? 13, r: d?.r ?? 0, ...p }));
                   setStep('place');
                 }}
               />
@@ -443,7 +500,7 @@ export default function TreeApp({ code }) {
       {toast && <div className="toast">{toast}</div>}
       {(adminPw || isHost) && (
         <div className="admin-badge">
-          👑 주최자 모드 · 오너먼트를 누르면 뗄 수 있어요
+          👑 주최자 모드 · 오너먼트를 누르면 옮기거나 뗄 수 있어요
           <button onClick={copyJoin}>참여 링크 복사</button>
         </div>
       )}

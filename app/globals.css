@@ -575,3 +575,7 @@ input[type=range] { width: 100%; accent-color: #c1121f; }
   display: block; margin: 2px auto 10px; background: #fff1d6; color: #9b1b1b; border: 2px solid #e8c060;
   font-family: 'Jua', sans-serif; font-size: 15px; padding: 7px 14px; border-radius: 18px;
 }
+
+/* 건 오너먼트 옮기기 단추 */
+.mini-row { display: flex; gap: 6px; justify-content: center; white-space: nowrap; }
+.bubble .mini.move { background: #c1121f; color: #fff; }

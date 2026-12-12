@@ -1,4 +1,4 @@
-import { addOrnament, removeOrnament, validTree, getConfig, isHost } from '../../../lib/store';
+import { addOrnament, moveOrnament, removeOrnament, validTree, getConfig, isHost } from '../../../lib/store';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -39,6 +39,27 @@ export async function POST(req) {
   } catch (err) {
     console.error(err);
     return Response.json({ error: '게시 중 문제가 생겼어요: ' + err.message }, { status: 500 });
+  }
+}
+
+// 이미 건 오너먼트 옮기기 (내가 건 것, 주최자는 모두)
+export async function PATCH(req) {
+  try {
+    const b = await req.json();
+    const t = b.t || 'main';
+    if (!validTree(t)) return Response.json({ error: '트리 주소가 올바르지 않아요.' }, { status: 400 });
+    const pos = { x: num(b.x, 0, 100), y: num(b.y, 0, 100), s: num(b.s, 3, 30), r: num(b.r, -60, 60) };
+    if (Object.values(pos).some((v) => v == null)) {
+      return Response.json({ error: '옮길 자리가 올바르지 않아요.' }, { status: 400 });
+    }
+    const pw = process.env.ADMIN_PASSWORD || '';
+    const admin = (Boolean(pw) && b.adminPw === pw) || (await isHost(t, b.hostKey));
+    const r = await moveOrnament(t, String(b.id || ''), pos, { token: b.token, admin });
+    if (!r.ok) return Response.json({ error: r.error }, { status: r.status });
+    return Response.json({ item: r.item });
+  } catch (err) {
+    console.error(err);
+    return Response.json({ error: '옮기는 중 문제가 생겼어요: ' + err.message }, { status: 500 });
   }
 }
 
