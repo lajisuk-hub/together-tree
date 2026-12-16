@@ -200,20 +200,20 @@ export default function TreeApp({ code }) {
     e.currentTarget.setPointerCapture?.(e.pointerId);
   }
   function onDraftMove(e) {
-    if (!dragRef.current) return;
+    const drag = dragRef.current;
+    if (!drag) return;
     e.preventDefault();
-    const [x, y] = stagePoint(e);
-    setDraft((d) => ({
-      ...d,
-      x: Math.min(98, Math.max(2, x + dragRef.current.dx)),
-      y: Math.min(98, Math.max(2, y + dragRef.current.dy)),
-    }));
+    const [px, py] = stagePoint(e);
+    // 자리는 여기서 미리 계산한다. setDraft 안에서 dragRef를 읽으면 손을 뗀 뒤(null)에 실행되어 화면이 멈춘다
+    const x = Math.min(98, Math.max(2, px + drag.dx));
+    const y = Math.min(98, Math.max(2, py + drag.dy));
+    setDraft((d) => (d ? { ...d, x, y } : d));
   }
   function onDraftUp() { if (dragRef.current) { dragRef.current = null; settle(); } }
   function onStageTap(e) {
     if (step === 'place' && draft) {
       const [x, y] = stagePoint(e);
-      setDraft((d) => ({ ...d, x, y }));
+      setDraft((d) => (d ? { ...d, x, y } : d));
       setTimeout(settle, 120); // 누른 자리에 잠깐 닿았다가 튕기게
     } else {
       setSel(null);
