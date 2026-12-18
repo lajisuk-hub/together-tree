@@ -117,6 +117,7 @@ input { font-family: inherit; }
   padding: 10px 14px; border-radius: 14px; min-width: 120px; max-width: 220px;
   box-shadow: 0 6px 18px rgba(0,0,0,.4); text-align: center;
 }
+.bubble.below { transform: translate(-50%, 6px); }
 .bubble b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 17px; color: #a11d1d; }
 .bubble p { font-size: 14px; margin-top: 4px; word-break: keep-all; }
 .bubble .mini {
@@ -613,3 +614,20 @@ html, body { overscroll-behavior: none; }
 .to-chrome-go { background: #1a73e8; color: #fff; border-radius: 24px; padding: 11px 18px; font-size: 16px; font-weight: 700; }
 .to-chrome-x { background: none; color: #5a3a1a; width: 36px; height: 36px; font-size: 16px; }
 .page:has(.to-chrome) .fab { bottom: 82px; }
+
+/* 큰 화면 + 세로 휴대폰: 트리를 세로 공간에 맞춰 키우고(양옆은 밀어서 보기), 참여 QR은 아래 가운데 가로로 */
+@media (orientation: portrait) {
+  .page.big { height: 100dvh; }
+  .page.big .stage-wrap { display: block; overflow-x: auto; overflow-y: hidden; padding: 0; scrollbar-width: none; }
+  .page.big .stage-wrap::-webkit-scrollbar { display: none; }
+  .page.big .stage {
+    width: min(125vw, calc((100dvh - 215px) * 1122 / 1402)); min-width: calc(100vw - 8px);
+    margin: 0 auto; border-radius: 12px; touch-action: pan-x;
+  }
+  .page.big .qr-box {
+    left: 50%; right: auto; bottom: 10px; transform: translateX(-50%);
+    width: auto; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px;
+  }
+  .page.big .qr-box img { width: 86px; }
+  .page.big .qr-box p { margin-top: 0; font-size: 14px; text-align: left; white-space: nowrap; }
+}

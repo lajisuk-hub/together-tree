@@ -43,6 +43,7 @@ export default function TreeApp({ code }) {
   const [qr, setQr] = useState('');
   const knownRef = useRef(null);
   const enterBigRef = useRef(null);
+  const wrapRef = useRef(null);
   const [bump, setBump] = useState(null); // 튕기는 중: { hit: 부딪힌 오너먼트 id들 }
   const [settleTick, setSettleTick] = useState(0); // 손을 뗄 때마다 +1 → 겹치면 빈자리로
   const localRef = useRef(new Map()); // 방금 내가 걸기·옮기기·떼기 한 것: id -> { item(떼면 null), until }
@@ -299,6 +300,14 @@ export default function TreeApp({ code }) {
     } catch {}
   }
   enterBigRef.current = enterBig;
+  // 큰 화면(세로 휴대폰)에서는 트리가 화면보다 조금 넓으니 가운데부터 보이게
+  useEffect(() => {
+    const w = wrapRef.current; if (!w) return;
+    const center = () => { w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2; };
+    const id = setTimeout(center, 300);
+    window.addEventListener('resize', center);
+    return () => { clearTimeout(id); window.removeEventListener('resize', center); };
+  }, [big]);
   function exitBig() {
     setBig(false);
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -356,7 +365,7 @@ export default function TreeApp({ code }) {
         ))}
       </div>
 
-      <div className="stage-wrap">
+      <div className="stage-wrap" ref={wrapRef}>
         <div
           className="stage"
           ref={stageRef}
@@ -407,8 +416,8 @@ export default function TreeApp({ code }) {
 
           {sel && !placing && (
             <div
-              className="bubble"
-              style={{ left: `${Math.min(80, Math.max(20, sel.x))}%`, top: `${sel.y}%` }}
+              className={`bubble ${sel.y < 32 ? 'below' : ''}`}
+              style={{ left: `${Math.min(80, Math.max(20, sel.x))}%`, top: `${sel.y < 32 ? sel.y + sel.s * 0.45 : sel.y}%` }}
               onPointerDown={(e) => e.stopPropagation()}
             >
               <b>{sel.name || '익명'}</b>
